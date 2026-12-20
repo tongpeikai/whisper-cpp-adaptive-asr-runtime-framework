@@ -1,0 +1,5 @@
+set(TARGET whisper-runtime-replay)
+add_executable(${TARGET} replay.cpp)
+include(DefaultTargetOptions)
+target_link_libraries(${TARGET} PRIVATE common whisper whisper-runtime ${CMAKE_THREAD_LIBS_INIT})
+install(TARGETS ${TARGET} RUNTIME)
