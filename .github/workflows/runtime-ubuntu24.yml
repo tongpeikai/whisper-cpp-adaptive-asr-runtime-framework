@@ -1,0 +1,72 @@
+name: Runtime CI (Ubuntu 24.04 AMD64)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/runtime-ubuntu24.yml'
+      - 'CMakeLists.txt'
+      - 'src/**'
+      - 'include/**'
+      - 'ggml/**'
+      - 'examples/**'
+      - 'tests/**'
+      - 'models/download-ggml-model.sh'
+  pull_request:
+    paths:
+      - '.github/workflows/runtime-ubuntu24.yml'
+      - 'CMakeLists.txt'
+      - 'src/**'
+      - 'include/**'
+      - 'ggml/**'
+      - 'examples/**'
+      - 'tests/**'
+      - 'models/download-ggml-model.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-ubuntu24-amd64:
+    name: Runtime Release (Ubuntu 24.04 AMD64)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Install CPU build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build curl
+
+      - name: Restore small upstream test resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/samples/jfk.wav \
+            --output samples/jfk.wav
+          bash models/download-ggml-model.sh tiny models
+          bash models/download-ggml-model.sh tiny.en models
+          cp models/ggml-tiny.bin models/for-tests-ggml-tiny.bin
+          cp models/ggml-tiny.en.bin models/for-tests-ggml-tiny.en.bin
+
+      - name: Configure CPU Release build
+        run: |
+          cmake -S . -B build-runtime-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWHISPER_BUILD_SERVER=OFF \
+            -DWHISPER_BUILD_TESTS=ON \
+            -DWHISPER_BUILD_EXAMPLES=ON \
+            -DWHISPER_SDL2=OFF \
+            -DGGML_NATIVE=OFF
+
+      - name: Build with bounded parallelism
+        run: cmake --build build-runtime-ci --parallel 2
+
+      - name: Run runtime and relevant upstream CTest
+        run: |
+          ctest --test-dir build-runtime-ci --output-on-failure \
+            -R 'test-whisper-runtime|test-common-utf8|test-whisper-buffer-loader|test-whisper-zero-samples|test-whisper-lang-detect-abort|test-whisper-cli-tiny$|test-whisper-cli-tiny.en$'
